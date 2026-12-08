@@ -1,0 +1,31 @@
+name: scrapeunblocker
+version: 0.1.0
+requires_hermes: ">=0.23.1"
+description: "ScrapeUnblocker web search and page extraction for Hermes Agent: Google results, and any page as Markdown rendered in a real browser, including pages that block bots."
+author: ScrapeUnblocker
+license: MIT
+homepage: https://github.com/ScrapeUnblocker/hermes-scrapeunblocker
+kind: backend
+provides_web_providers:
+  - scrapeunblocker
+requires_env:
+  - name: SCRAPEUNBLOCKER_API_KEY
+    description: "ScrapeUnblocker API key"
+    url: "https://www.scrapeunblocker.com/?utm_source=hermes&utm_medium=integration&utm_campaign=hermes-plugin"
+    secret: true
+config_schema:
+  country:
+    type: str
+    default: ""
+    label: "Country"
+    description: "Two-letter country code (for example US or DE) to search Google and load pages from that country. Empty means any country."
+  main_content_only:
+    type: bool
+    default: true
+    label: "Main content only"
+    description: "Keep only the page's main content in extracted Markdown (no navigation, header, footer or sidebars). Turn off to get the whole page."
+  full_urls:
+    type: bool
+    default: false
+    label: "Exact result URLs"
+    description: "Wait until Google gives out every search result's real URL. Same price, up to about 40 seconds slower. When off, a few results may carry only their site's home page."

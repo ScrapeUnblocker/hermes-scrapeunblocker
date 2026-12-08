@@ -1,0 +1,64 @@
+name: Hermes end-to-end
+
+# Installs a real Hermes Agent with its official installer, installs this plugin into it,
+# and calls Hermes's web_search / web_extract tools against the live ScrapeUnblocker API.
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: hermes-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    # The live calls need the repository secret, which forks don't get.
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PLUGIN_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Hermes Agent (latest stable release)
+        run: |
+          curl -fsSL https://hermes-agent.nousresearch.com/install.sh \
+            | bash -s -- --non-interactive --skip-browser --skip-computer-use
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - run: hermes --version
+
+      - name: Run the catalog admission checks on this commit
+        run: hermes plugins validate . --install-deps
+
+      - name: Install the plugin from this repository
+        run: hermes plugins install "https://github.com/${{ github.repository }}" --ref "$PLUGIN_SHA" --yes-deps --enable < /dev/null
+
+      - name: Select ScrapeUnblocker for web search and extract
+        run: |
+          hermes plugins list | grep scrapeunblocker
+          hermes config set web.search_backend scrapeunblocker
+          hermes config set web.extract_backend scrapeunblocker
+          hermes config set plugins.entries.scrapeunblocker.settings.country US
+
+      - name: Call web_search and web_extract through Hermes
+        env:
+          SCRAPEUNBLOCKER_API_KEY: ${{ secrets.SCRAPEUNBLOCKER_API_KEY }}
+        run: |
+          if [ -z "$SCRAPEUNBLOCKER_API_KEY" ]; then echo "SCRAPEUNBLOCKER_API_KEY secret not set; skipping."; exit 0; fi
+          # The hermes launcher is a shell script; find the interpreter of Hermes's own environment.
+          cd "$HOME/.hermes/hermes-agent"
+          for candidate in $(find "$HOME/.hermes" -maxdepth 9 \( -path '*/bin/python' -o -path '*/bin/python3' \) 2>/dev/null); do
+            if "$candidate" -c "import tools.web_tools" 2>/dev/null; then python="$candidate"; break; fi
+          done
+          if [ -z "${python:-}" ]; then echo "Hermes Python not found" >&2; exit 1; fi
+          echo "Hermes Python: $python"
+          "$python" "$GITHUB_WORKSPACE/scripts/hermes_smoke.py"
